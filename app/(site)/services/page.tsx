@@ -14,6 +14,13 @@ import {
   ChefHat,
 } from "lucide-react";
 import { getSiteSettings } from "@/lib/settings";
+import { getPageContent } from "@/lib/page-content";
+import { getSafeImageUrl } from "@/lib/image-url";
+import {
+  SERVICES_CONTENT_DEFAULTS,
+  mergeServicesContent,
+  type ServicesContent,
+} from "@/lib/services-content-defaults";
 import OrderNowMenu from "@/components/OrderNowMenu";
 
 export const metadata: Metadata = {
@@ -22,50 +29,7 @@ export const metadata: Metadata = {
     "Explore Blend N Sizzle's services: specialty coffee, protein shakes, low and zero-sugar drinks, healthy meals, wraps, grab-and-go options and online ordering in Belleville.",
 };
 
-const SERVICES = [
-  {
-    icon: Coffee,
-    title: "Specialty Coffee & Espresso",
-    description: "Rich, coffeehouse-quality espresso drinks crafted for coffee lovers.",
-    image:
-      "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    icon: Zap,
-    title: "Protein Shakes & Smoothies",
-    description: "High-protein blends made to fuel workouts and busy days.",
-    image:
-      "https://images.unsplash.com/photo-1553530666-ba11a7da3888?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    icon: Droplet,
-    title: "Low / Zero-Sugar Drinks",
-    description: "Better-tasting drinks with lower-sugar and zero-sugar options.",
-    image:
-      "https://images.unsplash.com/photo-1497515114629-f71d768fd07c?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    icon: Salad,
-    title: "Healthy Meals & Bowls",
-    description: "Balanced, flavorful bowls built with smarter ingredients.",
-    image:
-      "https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    icon: Sandwich,
-    title: "Wraps & Sandwiches",
-    description: "Craveable wraps and sandwiches made with goal-friendly choices.",
-    image:
-      "https://images.unsplash.com/photo-1540713434306-58505cf1b6fc?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    icon: ShoppingBag,
-    title: "Grab-and-Go Options",
-    description: "Quick, healthy options ready for life on the move.",
-    image:
-      "https://images.unsplash.com/photo-1600335895229-6e75511892c8?auto=format&fit=crop&w=800&q=80",
-  },
-];
+const SERVICE_ICONS = [Coffee, Zap, Droplet, Salad, Sandwich, ShoppingBag];
 
 const DELIVERY_SERVICES = [
   {
@@ -86,7 +50,12 @@ const DELIVERY_SERVICES = [
 ];
 
 export default async function ServicesPage() {
-  const settings = await getSiteSettings();
+  const [settings, stored] = await Promise.all([
+    getSiteSettings(),
+    getPageContent<ServicesContent>("services", SERVICES_CONTENT_DEFAULTS),
+  ]);
+  const content = mergeServicesContent(stored);
+  const services = content.services.map((s, i) => ({ ...s, icon: SERVICE_ICONS[i] }));
 
   return (
     <>
@@ -105,20 +74,22 @@ export default async function ServicesPage() {
 
       <section className="mx-auto max-w-7xl px-5 py-16 lg:px-8 lg:py-24">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-          {SERVICES.map((service) => (
+          {services.map((service) => (
             <div
               key={service.title}
               className="overflow-hidden rounded-3xl border border-beige bg-white shadow-sm transition-shadow hover:shadow-lg"
             >
-              <div className="relative aspect-[4/3] w-full">
-                <Image
-                  src={service.image}
-                  alt={service.title}
-                  fill
-                  sizes="(min-width: 1024px) 380px, 90vw"
-                  className="object-cover"
-                />
-              </div>
+              {service.image && (
+                <div className="relative aspect-[4/3] w-full">
+                  <Image
+                    src={getSafeImageUrl(service.image)}
+                    alt={service.title}
+                    fill
+                    sizes="(min-width: 1024px) 380px, 90vw"
+                    className="object-cover"
+                  />
+                </div>
+              )}
               <div className="p-6">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange/10 text-orange-deep">
                   <service.icon size={22} aria-hidden="true" />
@@ -139,16 +110,18 @@ export default async function ServicesPage() {
 
         {settings.cateringEnabled && (
           <div className="mt-8 overflow-hidden rounded-3xl bg-beige shadow-sm">
-            <div className="grid lg:grid-cols-2">
-              <div className="relative aspect-[16/9] w-full lg:aspect-auto lg:min-h-[320px]">
-                <Image
-                  src="https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1200&q=80"
-                  alt="Catering spread for a party"
-                  fill
-                  sizes="(min-width: 1024px) 50vw, 100vw"
-                  className="object-cover"
-                />
-              </div>
+            <div className={content.cateringImage ? "grid lg:grid-cols-2" : "grid"}>
+              {content.cateringImage && (
+                <div className="relative aspect-[16/9] w-full lg:aspect-auto lg:min-h-[320px]">
+                  <Image
+                    src={getSafeImageUrl(content.cateringImage)}
+                    alt="Catering spread for a party"
+                    fill
+                    sizes="(min-width: 1024px) 50vw, 100vw"
+                    className="object-cover"
+                  />
+                </div>
+              )}
               <div className="flex flex-col justify-center px-6 py-10 sm:px-10 lg:px-12 lg:py-14">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-green/15 text-green-deep">
                   <ChefHat size={22} aria-hidden="true" />
