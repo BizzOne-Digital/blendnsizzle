@@ -51,12 +51,25 @@ export default function MenuItemCard({ item }: { item: PlainMenuItem }) {
       <div className="p-6">
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-heading text-lg font-bold text-charcoal">{item.name}</h3>
-          {typeof item.price === "number" && (
+          {!item.sizes?.length && typeof item.price === "number" && (
             <span className="shrink-0 font-heading text-lg font-bold text-orange-deep">
               ${item.price.toFixed(2)}
             </span>
           )}
         </div>
+        {item.sizes && item.sizes.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {item.sizes.map((size) => (
+              <span
+                key={size.label}
+                className="rounded-xl border border-beige px-3 py-1.5 text-sm text-charcoal/70"
+              >
+                {size.label}{" "}
+                <span className="font-heading font-bold text-orange-deep">${size.price.toFixed(2)}</span>
+              </span>
+            ))}
+          </div>
+        )}
         {item.description && (
           <p className="mt-2 text-sm leading-relaxed text-charcoal/65">{item.description}</p>
         )}

@@ -12,12 +12,18 @@ export interface IMenuItemNutrition {
   fat?: number;
 }
 
+export interface IMenuItemSize {
+  label: string;
+  price: number;
+}
+
 export interface IMenuItem {
   _id: string;
   name: string;
   slug: string;
   description?: string;
   price?: number;
+  sizes?: IMenuItemSize[];
   category: mongoose.Types.ObjectId;
   image?: string;
   tags: MenuTag[];
@@ -40,12 +46,21 @@ const NutritionSchema = new Schema<IMenuItemNutrition>(
   { _id: false }
 );
 
+const SizeSchema = new Schema<IMenuItemSize>(
+  {
+    label: { type: String, required: true, trim: true },
+    price: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
 const MenuItemSchema = new Schema<IMenuItem>(
   {
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     description: { type: String, default: "" },
     price: { type: Number, min: 0 },
+    sizes: { type: [SizeSchema], default: [] },
     category: { type: Schema.Types.ObjectId, ref: "MenuCategory", required: true },
     image: { type: String, default: "" },
     tags: { type: [String], enum: MENU_TAGS, default: [] },

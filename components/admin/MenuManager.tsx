@@ -6,6 +6,7 @@ import { Plus, Pencil, Trash2, Loader2, Star, X } from "lucide-react";
 import ImageUploadField from "@/components/admin/ImageUploadField";
 import Toast from "@/components/admin/Toast";
 import { useToast } from "@/components/admin/useToast";
+import SortableList, { saveOrder } from "@/components/admin/SortableList";
 import { getSafeImageUrl } from "@/lib/image-url";
 import { MENU_TAGS } from "@/lib/menu-tags";
 
@@ -25,6 +26,7 @@ type MenuItemRow = {
   slug: string;
   description?: string;
   price?: number;
+  sizes?: { label: string; price: number }[];
   category: { _id: string; name: string } | string;
   image?: string;
   tags: string[];
@@ -53,6 +55,7 @@ const EMPTY_FORM = {
   name: "",
   description: "",
   price: "",
+  sizes: [] as { label: string; price: string }[],
   category: "",
   image: "",
   tags: [] as string[],
@@ -113,6 +116,7 @@ export default function MenuManager() {
       name: item.name,
       description: item.description || "",
       price: typeof item.price === "number" ? String(item.price) : "",
+      sizes: (item.sizes || []).map((sz) => ({ label: sz.label, price: String(sz.price) })),
       category: typeof item.category === "string" ? item.category : item.category._id,
       image: item.image || "",
       tags: item.tags || [],
@@ -121,6 +125,32 @@ export default function MenuManager() {
       nutrition,
     });
     setFormOpen(true);
+  }
+
+  function categoryId(item: MenuItemRow) {
+    return typeof item.category === "string" ? item.category : item.category?._id;
+  }
+
+  async function handleReorder(catId: string, nextGroup: MenuItemRow[]) {
+    const previous = items;
+    // Rebuild the full list in category order, swapping in the reordered group.
+    const ordered: MenuItemRow[] = [];
+    for (const cat of categories) {
+      ordered.push(...(cat._id === catId ? nextGroup : items.filter((i) => categoryId(i) === cat._id)));
+    }
+    ordered.push(...items.filter((i) => !categories.some((c) => c._id === categoryId(i))));
+    setItems(ordered);
+    try {
+      await saveOrder("menu", ordered.map((i) => i._id));
+      showToast("success", "Order saved");
+    } catch {
+      setItems(previous);
+      showToast("error", "Failed to save order");
+    }
+  }
+
+  function updateSize(index: number, patch: Partial<{ label: string; price: string }>) {
+    setForm((f) => ({ ...f, sizes: f.sizes.map((sz, i) => (i === index ? { ...sz, ...patch } : sz)) }));
   }
 
   function toggleTag(tag: string) {
@@ -140,6 +170,12 @@ export default function MenuManager() {
       return;
     }
 
+    const sizes = form.sizes.filter((sz) => sz.label.trim() || sz.price.trim());
+    if (sizes.some((sz) => !sz.label.trim() || sz.price.trim() === "" || Number(sz.price) < 0)) {
+      showToast("error", "Each size needs a name and a price");
+      return;
+    }
+
     setSaving(true);
     try {
       const nutrition: Nutrition = {};
@@ -150,7 +186,8 @@ export default function MenuManager() {
 
       const payload = {
         ...form,
-        price: form.price ? Number(form.price) : undefined,
+        price: form.price ? Number(form.price) : null,
+        sizes: sizes.map((sz) => ({ label: sz.label.trim(), price: Number(sz.price) })),
         nutrition: Object.keys(nutrition).length > 0 ? nutrition : undefined,
       };
       const res = await fetch(editingId ? `/api/admin/menu/${editingId}` : "/api/admin/menu", {
@@ -225,7 +262,10 @@ export default function MenuManager() {
         <p className="mt-2 text-right text-xs text-orange-deep">Create a category first.</p>
       )}
 
-      <div className="mt-6 rounded-2xl border border-beige bg-white shadow-sm">
+      <p className="mt-4 text-xs text-charcoal/50">
+        Drag the handle or use the arrows to change the order items appear within each category.
+      </p>
+      <div className="mt-2 rounded-2xl border border-beige bg-white shadow-sm">
         {loading ? (
           <div className="flex items-center justify-center p-10 text-charcoal/50">
             <Loader2 className="animate-spin" size={22} />
@@ -235,9 +275,20 @@ export default function MenuManager() {
             No menu items yet. Add your first item to build out the menu.
           </div>
         ) : (
-          <ul className="divide-y divide-beige">
-            {items.map((item) => (
-              <li key={item._id} className="flex items-center gap-4 p-4">
+          <div>
+            {categories.map((cat) => {
+              const group = items.filter((i) => categoryId(i) === cat._id);
+              if (group.length === 0) return null;
+              return (
+                <div key={cat._id} className="border-b border-beige last:border-0">
+                  <h3 className="bg-cream/50 px-4 py-2 text-xs font-bold uppercase tracking-wide text-charcoal/60">
+                    {cat.name}
+                  </h3>
+                  <SortableList
+                    items={group}
+                    onReorder={(next) => handleReorder(cat._id, next)}
+                    renderItem={(item) => (
+                      <>
                 <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-cream">
                   <Image src={getSafeImageUrl(item.image)} alt={item.name} fill className="object-cover" />
                 </div>
@@ -248,7 +299,11 @@ export default function MenuManager() {
                   </div>
                   <p className="text-xs text-charcoal/50">
                     {typeof item.category === "string" ? "" : item.category.name}
-                    {typeof item.price === "number" ? ` · $${item.price.toFixed(2)}` : ""}
+                    {item.sizes && item.sizes.length > 0
+                      ? ` · ${item.sizes.map((sz) => `${sz.label} $${sz.price.toFixed(2)}`).join(" / ")}`
+                      : typeof item.price === "number"
+                        ? ` · $${item.price.toFixed(2)}`
+                        : ""}
                   </p>
                 </div>
                 <button
@@ -277,9 +332,13 @@ export default function MenuManager() {
                 >
                   {deletingId === item._id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                 </button>
-              </li>
-            ))}
-          </ul>
+              </>
+                    )}
+                  />
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 
@@ -351,6 +410,50 @@ export default function MenuManager() {
                   rows={3}
                   className="focus-ring w-full resize-none rounded-xl border border-beige px-4 py-2.5"
                 />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-charcoal">
+                  Sizes &amp; Prices{" "}
+                  <span className="font-normal text-charcoal/40">(optional, shown instead of the single price)</span>
+                </label>
+                <div className="space-y-2">
+                  {form.sizes.map((sz, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <input
+                        value={sz.label}
+                        onChange={(e) => updateSize(i, { label: e.target.value })}
+                        className="focus-ring flex-1 rounded-xl border border-beige px-3 py-2 text-sm"
+                        placeholder="Size name, e.g. Sip (10oz)"
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={sz.price}
+                        onChange={(e) => updateSize(i, { price: e.target.value })}
+                        className="focus-ring w-28 rounded-xl border border-beige px-3 py-2 text-sm"
+                        placeholder="0.00"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setForm((f) => ({ ...f, sizes: f.sizes.filter((_, j) => j !== i) }))}
+                        className="focus-ring flex h-9 w-9 items-center justify-center rounded-lg text-charcoal/50 hover:bg-orange/10 hover:text-orange-deep"
+                        aria-label="Remove size"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, sizes: [...f.sizes, { label: "", price: "" }] }))}
+                    disabled={form.sizes.length >= 10}
+                    className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-dashed border-beige px-3 py-2 text-sm font-medium text-charcoal/70 hover:border-orange hover:text-orange-deep disabled:opacity-50"
+                  >
+                    <Plus size={15} /> Add size
+                  </button>
+                </div>
               </div>
 
               <ImageUploadField

@@ -53,6 +53,10 @@ export const menuItemSchema = z.object({
   slug: z.string().trim().min(1).max(160).optional(),
   description: z.string().trim().max(1000).optional().or(z.literal("")),
   price: z.number().min(0).optional().nullable(),
+  sizes: z
+    .array(z.object({ label: z.string().trim().min(1, "Each size needs a name").max(40), price: z.number().min(0) }))
+    .max(10)
+    .optional(),
   category: z.string().trim().min(1, "Category is required"),
   image: z.string().trim().optional().or(z.literal("")),
   tags: z.array(z.enum(MENU_TAGS)).optional(),

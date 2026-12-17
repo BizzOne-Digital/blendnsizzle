@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, Loader2, GripVertical, X } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, X } from "lucide-react";
 import ImageUploadField from "@/components/admin/ImageUploadField";
 import Toast from "@/components/admin/Toast";
 import { useToast } from "@/components/admin/useToast";
+import SortableList, { saveOrder } from "@/components/admin/SortableList";
 
 type Category = {
   _id: string;
@@ -94,6 +95,18 @@ export default function CategoriesManager() {
     }
   }
 
+  async function handleReorder(next: Category[]) {
+    const previous = categories;
+    setCategories(next);
+    try {
+      await saveOrder("categories", next.map((c) => c._id));
+      showToast("success", "Order saved");
+    } catch {
+      setCategories(previous);
+      showToast("error", "Failed to save order");
+    }
+  }
+
   async function handleDelete(id: string) {
     if (!confirm("Delete this category? This cannot be undone.")) return;
     setDeletingId(id);
@@ -126,7 +139,10 @@ export default function CategoriesManager() {
         </button>
       </div>
 
-      <div className="mt-6 rounded-2xl border border-beige bg-white shadow-sm">
+      <p className="mt-4 text-xs text-charcoal/50">
+        Drag the handle or use the arrows to change the order categories appear on the website.
+      </p>
+      <div className="mt-2 rounded-2xl border border-beige bg-white shadow-sm">
         {loading ? (
           <div className="flex items-center justify-center p-10 text-charcoal/50">
             <Loader2 className="animate-spin" size={22} />
@@ -136,10 +152,12 @@ export default function CategoriesManager() {
             No categories yet. Add your first category to start building the menu.
           </div>
         ) : (
-          <ul className="divide-y divide-beige">
-            {categories.map((category) => (
-              <li key={category._id} className="flex items-center gap-4 p-4">
-                <GripVertical size={18} className="shrink-0 text-charcoal/25" />
+          <SortableList
+            items={categories}
+            onReorder={handleReorder}
+            renderItem={(category) => (
+              <>
+                
                 <div className="flex-1">
                   <p className="font-semibold text-charcoal">{category.name}</p>
                   <p className="text-xs text-charcoal/50">/{category.slug}</p>
@@ -168,9 +186,9 @@ export default function CategoriesManager() {
                 >
                   {deletingId === category._id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                 </button>
-              </li>
-            ))}
-          </ul>
+              </>
+            )}
+          />
         )}
       </div>
 
